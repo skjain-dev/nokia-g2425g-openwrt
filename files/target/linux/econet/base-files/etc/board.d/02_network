@@ -11,9 +11,15 @@ econet_setup_interfaces()
 	dasan,h660gm-a-generic|\
 	econet,en7528-generic|\
 	jiofiber,jcow407|\
-	jiofiber,jcow414|\
+	jiofiber,jcow414)
+		ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
+		;;
 	nokia,g-2425g-a)
 		ucidef_set_interface_lan "lan1 lan2 lan3 lan4"
+		# Stock's address, clear of an upstream ISP router on 192.168.1.1.
+		# board.d is where config_generate reads it; a uci-defaults script
+		# was skipped because its ipaddr is a list (192.168.1.1/24).
+		ucidef_set_interface "lan" ipaddr "192.168.29.1"
 		;;
 	*)
 		# The remaining boards have no DSA switch driver yet.

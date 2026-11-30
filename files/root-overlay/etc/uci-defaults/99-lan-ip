@@ -1,8 +1,0 @@
-#!/bin/sh
-# Default LAN address 192.168.29.1 instead of 192.168.1.1, so the box never
-# clashes with an upstream ISP router on 192.168.1.x and stays at the address
-# the stock firmware used.
-[ "$(uci -q get network.lan.ipaddr)" = 192.168.1.1 ] || exit 0
-uci set network.lan.ipaddr=192.168.29.1
-uci commit network
-exit 0
