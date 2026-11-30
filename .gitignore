@@ -2,6 +2,9 @@
 dumps/
 build.log
 openwrt/
+.tools/
+.DS_Store
+scripts/flash-inactive/
 *.bin
 *.trx
 *.tar.gz

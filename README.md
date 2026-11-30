@@ -19,7 +19,7 @@ goal of this port is to use the device as a router / WiFi repeater / dumb AP.
 | `PHASE4-FLASH.md` | Flash runbook + post-flash findings + dump-evidence fixes |
 | `PHASE5-BOOT-CAUSE.md` | **Why v2/v4 never came up + what changed in this commit** |
 | `scripts/verify-image.py` | Offline check that a built TRX is bootable (run `--self-test`) |
-| `scripts/stage-openwrt-slot.sh` | Run **on stock firmware** after flashing: stages the boot flag (mtd10/11), optionally raises slot A's `kernel_len` as insurance |
+| `scripts/stage-openwrt-slot.sh` | Historical bank-1 staging script; do not use for this unit's bank-0 plan |
 
 Device files (already upstream-compatible structure):
 
@@ -52,6 +52,13 @@ Just push — the workflow builds automatically and uploads the image as an
 artifact (Actions tab → run → artifacts).
 
 ## Flashing / status
+
+The staging steps below describe an older setup with OpenWrt in bank 1.
+This unit currently boots stock from bank 1 and the planned OpenWrt target is
+inactive bank 0. Do not run `scripts/stage-openwrt-slot.sh` for this build; it
+selects bank 1. Review the image and bank-0 boot procedure before any reboot.
+The image initially puts all four Ethernet ports on LAN; configure one port
+as DHCP WAN after confirming the first boot and keeping another port for access.
 
 ⚠️ **Do not flash anything you have not built yourself.** Read
 `PHASE5-BOOT-CAUSE.md` first: the previous images booted but had no network
