@@ -8,20 +8,18 @@ CONFIG_KERNEL_GIT_LOCALVERSION="-nokia"
 CONFIG_ALL_KMODS=n
 CONFIG_ALL_NONSHARED=n
 
-# Keep the image small by dropping the web UI only. The networking core
-# (ubus/ubusd/libubus/libuci + netifd + firewall4 + dnsmasq) MUST stay:
-# netifd DEPENDS on +libubus +ubus +ubusd +libuci, and dnsmasq on +libubus.
-# Pruning any of those makes kconfig drop netifd, firewall4 and dnsmasq
-# silently, which produces exactly the v2/v4 symptom: kernel boots, the
-# switch negotiates link, but no interface is ever configured - no bridge,
-# no IP, no DHCP, no open ports. See PHASE5-BOOT-CAUSE.md.
-CONFIG_PACKAGE_luci=n
-CONFIG_PACKAGE_luci-app-*=n
-CONFIG_PACKAGE_luci-theme-*=n
-CONFIG_PACKAGE_luci-mod-*=n
-CONFIG_PACKAGE_uhttpd=n
-CONFIG_PACKAGE_rpcd=n
-CONFIG_PACKAGE_rpcd-mod-*=n
+# Router features: LuCI web UI (https), SQM/cake, DNS over HTTPS.
+CONFIG_PACKAGE_luci=y
+CONFIG_PACKAGE_luci-ssl=y
+CONFIG_PACKAGE_luci-app-sqm=y
+CONFIG_PACKAGE_sqm-scripts=y
+CONFIG_PACKAGE_kmod-sched-cake=y
+CONFIG_PACKAGE_luci-app-https-dns-proxy=y
+CONFIG_PACKAGE_https-dns-proxy=y
+CONFIG_PACKAGE_iw=y
+# Full WPA3/802.11r/k/v instead of wpad-basic.
+CONFIG_PACKAGE_wpad-basic-mbedtls=n
+CONFIG_PACKAGE_wpad-mbedtls=y
 
 CONFIG_TARGET_ROOTFS_INITRAMFS=y
 CONFIG_TARGET_INITRAMFS_COMPRESSION_LZMA=y

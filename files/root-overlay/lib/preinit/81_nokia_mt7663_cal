@@ -1,0 +1,38 @@
+# Nokia G-2425G-A: copy the 5 GHz (MT7663) factory calibration out of the
+# stock "config" UBIFS into /lib/firmware, before the wifi modules load.
+#
+# The calibration is per-board RF data, so it is never shipped in the image.
+# Without it the 5 GHz radio comes up at about 3 dBm instead of 20 dBm. The
+# mt76 patch (package/kernel/mt76/patches/999-nokia-g2425ga-mt7663-eeprom)
+# loads this file and checks its size and 0x7663 signature.
+#
+# Read-only: the "config" partition is read-only in the DTS, UBI attaches it
+# in read-only mode and UBIFS is mounted -o ro.
+
+nokia_mt7663_cal() {
+	local fw=/lib/firmware/mediatek/nokia-g2425ga-mt7663-eeprom.bin
+	local src=bin_ac/RT30xxEEPROM.bin mnt=/tmp/.stockcfg mtd ubi
+
+	grep -q 'nokia,g-2425g-a' /proc/device-tree/compatible 2>/dev/null || return 0
+	[ -s "$fw" ] && return 0
+	command -v ubiattach >/dev/null || return 0
+
+	mtd=$(sed -n 's/^mtd\([0-9]*\):.*"config"$/\1/p' /proc/mtd | head -n1)
+	[ -n "$mtd" ] || return 0
+
+	ubi=$(ubiattach -m "$mtd" -d 7 2>/dev/null | sed -n 's/.*UBI device number \([0-9]*\).*/\1/p')
+	[ -n "$ubi" ] || return 0
+
+	mkdir -p "$mnt"
+	if mount -t ubifs -o ro "ubi$ubi:configs" "$mnt" 2>/dev/null; then
+		if [ "$(wc -c < "$mnt/$src" 2>/dev/null)" = 1536 ]; then
+			mkdir -p "${fw%/*}"
+			cp "$mnt/$src" "$fw" && echo "- copied MT7663 calibration from stock config -"
+		fi
+		umount "$mnt"
+	fi
+	rmdir "$mnt" 2>/dev/null
+	ubidetach -d "$ubi" 2>/dev/null
+}
+
+boot_hook_add preinit_main nokia_mt7663_cal

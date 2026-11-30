@@ -17,8 +17,8 @@
 #
 # Manual use (force a commit even if the LAN check fails):
 #
-#   bootflag-commit          # commit bank 1 ("linux")
-#   bootflag-commit -b 0     # commit bank 0 ("image0")
+#   bootflag-commit          # commit bank 0 ("image0", OpenWrt)
+#   bootflag-commit -b 1     # commit bank 1 ("linux", stock)
 #   bootflag-commit -n       # dry run
 
 START=98
@@ -38,7 +38,7 @@ lan_reachable() {
 
 boot() {
 	if lan_reachable; then
-		logger -t econet-commit "LAN is up; committing bank 1 and resetting boot_fail_num"
+		logger -t econet-commit "LAN is up; committing bank 0 and resetting boot_fail_num"
 		/usr/sbin/bootflag-commit -q \
 			|| logger -t econet-commit "boot flag write failed"
 	else

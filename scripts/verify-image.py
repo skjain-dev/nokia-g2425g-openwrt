@@ -95,17 +95,24 @@ def verify(buf, expect_strings=(), max_kernel=STOCK_KERNEL_SIZE):
                         "offset minus the header); any other value moves the "
                         "UBI partition away from where the DTS and CFE expect it"
                         % (klen, KERNEL_PAD))
-    if rlen == 0:
-        problems.append("rootfs_len is 0: kernel-only image, not a sysupgrade")
+    # tclinux-ubi layout: the header covers only the kernel (rootfs_len 0)
+    # and the UBI image is appended after the 4 MiB kernel area. The UBI
+    # data is then outside total_len and CRC, which is what upstream builds.
+    ubi_appended = (rlen == 0 and
+                    buf[hdr_len + klen:hdr_len + klen + 4] == b"UBI#")
+    if rlen == 0 and not ubi_appended:
+        problems.append("rootfs_len is 0 and no UBI# follows the kernel")
+    if ubi_appended:
+        facts.append("kernel-only TRX header, UBI appended (tclinux-ubi)")
     if romlen != 0:
         problems.append("romfile_len is %d, expected 0" % romlen)
     if total_len != hdr_len + klen + rlen:
         problems.append("total_len 0x%x != hdr_len 0x%x + kernel_len 0x%x + "
                         "rootfs_len 0x%x"
                         % (total_len, hdr_len, klen, rlen))
-    if total_len > FACTORY_SIZE:
+    if max(total_len, len(buf)) > FACTORY_SIZE:
         problems.append("image is 0x%x bytes, larger than the 0x%x slot"
-                        % (total_len, FACTORY_SIZE))
+                        % (max(total_len, len(buf)), FACTORY_SIZE))
     if loadaddr != LOADADDR:
         problems.append("loadaddr is 0x%08x, expected 0x%08x (free-bootbase "
                         "loader decompresses there)" % (loadaddr, LOADADDR))
@@ -116,7 +123,7 @@ def verify(buf, expect_strings=(), max_kernel=STOCK_KERNEL_SIZE):
     if len(buf) < total_len:
         problems.append("file is truncated: %d bytes, header says 0x%x"
                         % (len(buf), total_len))
-    elif len(buf) > total_len:
+    elif len(buf) > total_len and not ubi_appended:
         tail = buf[total_len:]
         if any(b != 0xFF for b in tail):
             problems.append("%d trailing bytes that are not 0xFF padding"
@@ -228,17 +235,16 @@ def make_image(with_stub=True):
         raise ValueError("self-test payload too large")
     kernel = bytes(comp) + b"\xff" * (KERNEL_PAD - len(comp))
     ubi = b"UBI#" + b"\x00" * 4092
-    total = HDR_LEN + KERNEL_PAD + len(ubi)
-    payload = kernel + ubi
-    hdr = struct.pack("<4sIII", b"HDR2", HDR_LEN, total, jamcrc(payload))
+    total = HDR_LEN + KERNEL_PAD               # header covers the kernel only
+    hdr = struct.pack("<4sIII", b"HDR2", HDR_LEN, total, jamcrc(kernel))
     hdr += b"OpenWrt-self-test".ljust(32, b"\x00")
     hdr += b"\x00" * 32
-    hdr += struct.pack("<III", KERNEL_PAD, len(ubi), 0)
+    hdr += struct.pack("<III", KERNEL_PAD, 0, 0)
     hdr += b"G-2425G-A".ljust(32, b"\x00")
     hdr += struct.pack("<I", LOADADDR) + b"\x00" * 128
     hdr += b"\x00" * 24                            # 280-byte vendor header pad
     assert len(hdr) == HDR_LEN, len(hdr)
-    return hdr + payload
+    return hdr + kernel + ubi
 
 
 def self_test():

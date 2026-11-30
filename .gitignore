@@ -6,3 +6,11 @@ openwrt/
 *.trx
 *.tar.gz
 .config-seed
+
+# Per-board RF calibration and stock config never go in git
+*EEPROM*.bin
+RT30xx*
+private/
+backup/
+*.cfg
+*.xml

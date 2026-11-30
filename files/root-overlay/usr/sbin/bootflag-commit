@@ -30,13 +30,13 @@
 #
 # Usage:
 #   bootflag-commit [-b 0|1] [-n] [-q]
-#     -b bank    slot to commit (default 1 = "linux", where this port installs)
+#     -b bank    slot to commit (default 0 = "image0", where this port installs)
 #     -n         dry run: build and show the block, write nothing
 #     -q         quiet (only errors)
 
 set -eu
 
-BANK=1
+BANK=0
 DRY=0
 QUIET=0
 

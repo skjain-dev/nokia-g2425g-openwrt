@@ -1,34 +1,30 @@
 // SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
-// Nokia G-2425G-A (Airtel) — EN7528, MT7603 (2.4G) + MT7663 (5G).
-// Hardware is the Airtel-branded DASAN H660GM-A family, but flash layout
-// differs from the Dasan units; partition map from live NAND dump
-// (see PHASE2-FINDINGS.md in this project).
+// Nokia G-2425G-A (Airtel): EN7528, 256 MiB RAM, 256 MiB SPI NAND,
+// MT7603 (2.4 GHz, PCIe slot0) + MT7663 (5 GHz, PCIe slot1).
 //
-// Reverse-engineering notes (from stock dump):
-//   - LED GPIO map: stock firmware uses proprietary tcledctrl reading
-//     /userfs/led.conf. GPIO numbering matches the DASAN H660GM-A
-//     reference (same EN7528 SoC family): power=29, wlan2g=34, wlan5g=36,
-//     reset_btn=0, wps_btn=30, lan1=37, lan2=35, lan3=33, lan4=31.
-//     GPIO0-GPIO41 are the pins with a GPIO function on the EN7528 pinctrl.
-//   - Ethernet: dumb-switch mode (econet-eth driver), MT7530 switch
-//     bridged in hardware to gmac0. &switch stays disabled.
-//   - MAC: from ri partition offset 0x3e (verified against live dump).
+// Ethernet, both radios, the RI MAC cell and the buttons below were
+// verified on hardware by RAM-booting OpenWrt through the bootloader console
+// (bhvym-sudo/openwrt-port-dev-nokia-G-2425G-a-). LED GPIOs are not mapped
+// yet, so no LEDs are declared: driving a guessed GPIO is not worth it.
+//
+// Flash layout is the physical map read from a full NAND dump. Note that the
+// stock "rootfs" mtd is a sub-partition INSIDE the "linux" slot, so it takes
+// no space of its own; adding its size to the running offset is what put
+// every later partition in the old map 0x1de0000 too high.
+
+/dts-v1/;
 
 #include "en7528.dtsi"
 
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
-#include <dt-bindings/leds/common.h>
 
 / {
 	model = "Nokia G-2425G-A";
-	compatible = "nokia,g-2425g-a", "dasan,h660gm-a-airtel", "econet,en7528";
+	compatible = "nokia,g-2425g-a", "econet,en7528";
 
 	aliases {
-		led-boot = &led_power;
-		led-failsafe = &led_power;
-		led-running = &led_power;
-		led-upgrade = &led_power;
+		serial0 = &uart;
 	};
 
 	memory@0 {
@@ -36,12 +32,7 @@
 		reg = <0x00000000 0x10000000>;
 	};
 
-	/* Persistent panic/oops console log that survives a watchdog reset.
-	 * CONFIG_PANIC_TIMEOUT=1 reboots the board a second after a panic, so
-	 * without this the cause is lost before any userspace logger can run.
-	 * 0x08000000 (128 MiB) is inside the 256 MiB RAM but above both the
-	 * decompressed kernel (< ~16 MiB from 0x20000) and CFE's private area
-	 * (~64 MiB, see the 0x83fb0000 base in the stock bootloader). */
+	/* Persistent panic/oops log across the CONFIG_PANIC_TIMEOUT reboot. */
 	reserved-memory {
 		#address-cells = <1>;
 		#size-cells = <1>;
@@ -57,92 +48,33 @@
 	};
 
 	chosen {
-		stdout-path = "/serial@1fbf0000:115200";
-		linux,usable-memory-range = <0x00020000 0x0ffe0000>;
-		bootargs = "console=ttyS0,115200 root=ubi0:rootfs ubi.mtd=ubi";
+		stdout-path = "serial0:115200n8";
+		/* Matches the stock kernel's reserved high memory region. */
+		linux,usable-memory-range = <0x00020000 0x0efe0000>;
 	};
 
-	leds {
-		compatible = "gpio-leds";
-
-		/* Power LED — GPIO 29 from DASAN H660GM-A reference map. */
-		led_power: pwr {
-			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_POWER;
-			gpios = <&pinctrl 29 GPIO_ACTIVE_LOW>;
-		};
-
-		/* WiFi 2.4 GHz LED — GPIO 34, tied to phy0tpt trigger. */
-		led_wlan2g: wlan2g {
-			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_WLAN_2GHZ;
-			gpios = <&pinctrl 34 GPIO_ACTIVE_LOW>;
-			linux,default-trigger = "phy0tpt";
-		};
-
-		/* WiFi 5 GHz LED — GPIO 36, tied to phy1tpt trigger. */
-		led_wlan5g: wlan5g {
-			color = <LED_COLOR_ID_BLUE>;
-			function = LED_FUNCTION_WLAN_5GHZ;
-			gpios = <&pinctrl 36 GPIO_ACTIVE_LOW>;
-			linux,default-trigger = "phy1tpt";
-		};
-
-		/* LAN port LEDs — switch PHY LED pins muxed as GPIO.
-		 * Active-low, one per LAN socket (ports 1-4). */
-		led_lan1: lan1 {
-			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_LAN;
-			function-enumerator = <1>;
-			gpios = <&pinctrl 37 GPIO_ACTIVE_LOW>;
-		};
-
-		led_lan2: lan2 {
-			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_LAN;
-			function-enumerator = <2>;
-			gpios = <&pinctrl 35 GPIO_ACTIVE_LOW>;
-		};
-
-		led_lan3: lan3 {
-			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_LAN;
-			function-enumerator = <3>;
-			gpios = <&pinctrl 33 GPIO_ACTIVE_LOW>;
-		};
-
-		led_lan4: lan4 {
-			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_LAN;
-			function-enumerator = <4>;
-			gpios = <&pinctrl 31 GPIO_ACTIVE_LOW>;
-		};
-	};
-
-	keys {
-		compatible = "gpio-keys";
-		poll-interval = <100>;
-
-		key-reset {
-			label = "reset";
-			gpios = <&pinctrl 0 GPIO_ACTIVE_LOW>;
-			linux,code = <KEY_RESTART>;
-		};
-	};
-
-	/* GPIO0-GPIO15 can raise interrupts; the rest must be polled.
-	 * WPS button on GPIO 30 uses the polled keys. */
+	/* Only GPIO0-15 can interrupt; these are polled. Mapped by pressing
+	 * each button on a running board (active-low). Reset is not mapped. */
 	keys-polled {
 		compatible = "gpio-keys-polled";
 		poll-interval = <100>;
 
+		key-wlan {
+			label = "wlan";
+			gpios = <&pinctrl 30 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RFKILL>;
+		};
+
 		key-wps {
 			label = "wps";
-			gpios = <&pinctrl 30 GPIO_ACTIVE_LOW>;
+			gpios = <&pinctrl 34 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_WPS_BUTTON>;
 		};
 	};
+};
 
+&usb {
+	status = "okay";
 };
 
 &pcie0 {
@@ -153,13 +85,15 @@
 	status = "okay";
 };
 
+/* MACs from RI: wired = base, 2.4 GHz = base + 9, 5 GHz = base + 13,
+ * as the stock firmware assigns them. */
 &slot0 {
 	status = "okay";
 
 	wifi@0,0 {
 		compatible = "mediatek,mt76";
 		reg = <0x0000 0 0 0 0>;
-		nvmem-cells = <&macaddr_ri 0>;
+		nvmem-cells = <&macaddr_ri 9>;
 		nvmem-cell-names = "mac-address";
 		ieee80211-freq-limit = <2400000 2500000>;
 	};
@@ -171,7 +105,7 @@
 	wifi@0,0 {
 		compatible = "mediatek,mt76";
 		reg = <0x0000 0 0 0 0>;
-		nvmem-cells = <&macaddr_ri 1>;
+		nvmem-cells = <&macaddr_ri 13>;
 		nvmem-cell-names = "mac-address";
 		ieee80211-freq-limit = <5000000 6000000>;
 	};
@@ -183,17 +117,28 @@
 	nvmem-cell-names = "mac-address";
 };
 
-/*
- * Ethernet: dumb-switch mode via econet-eth driver.
- *
- * The driver bridges the on-die MT7530 in hardware (all LAN ports <-> CPU
- * port 6 <-> gmac0) whenever its register window covers the switch block.
- * Keep &switch disabled so the MT7530 DSA driver does not bind, and widen
- * the ethernet register window to 0x10000 so has_switch_regs is true
- * (covers both the frame engine at 0x1fb50000 and the switch at 0x1fb58000).
- */
-&ethernet {
-	reg = <0x1fb50000 0x10000>;
+&switch {
+	status = "okay";
+};
+
+&gsw_port1 {
+	label = "lan1";
+	status = "okay";
+};
+
+&gsw_port2 {
+	label = "lan2";
+	status = "okay";
+};
+
+&gsw_port3 {
+	label = "lan3";
+	status = "okay";
+};
+
+&gsw_port4 {
+	label = "lan4";
+	status = "okay";
 };
 
 &nand {
@@ -201,7 +146,7 @@
 	econet,bmt;
 	econet,bbt-table-size = <250>;
 
-	partitions: partitions {
+	partitions {
 		compatible = "fixed-partitions";
 		#address-cells = <1>;
 		#size-cells = <1>;
@@ -218,72 +163,75 @@
 			read-only;
 		};
 
+		/* Slot 0: OpenWrt is installed here (tclinux.trx, written whole). */
 		partition@80000 {
 			label = "image0";
 			reg = <0x80000 0x2200000>;
 		};
 
-		linux_kernel: partition@2280000 {
+		/* Nested inside image0: 4 MiB TRX kernel, then the UBI rootfs.
+		 * Remap only the kernel; UBI does its own bad-block handling. */
+		partition1@80000 {
 			label = "linux_kernel";
-			reg = <0x2280000 0x400000>;
+			reg = <0x80000 0x400000>;
+			econet,enable-remap;
 		};
 
-		/* UBI rootfs volume — inside the linux slot, right after the
-		 * 4 MB kernel area. Kept separate from the stock "rootfs"
-		 * partition so image0 stays a genuine recovery slot. */
-		ubi: partition@2680000 {
+		partition1@480000 {
 			label = "ubi";
-			reg = <0x2680000 0x1e00000>;
+			reg = <0x480000 0x1e00000>;
 		};
 
-		stock_rootfs: partition@4480000 {
-			label = "rootfs";
-			/* 0x1de0000, not 0x1e20000: the live mtd table reports a
-			 * non erase-aligned 0x1e17400 for this partition, and the
-			 * next partition (image_oflt) starts at 0x6260000. Using
-			 * 0x1e20000 made the two overlap by 0x40000. */
-			reg = <0x4480000 0x1de0000>;
+		/* Slot 1: stock firmware, kept as the committed fallback. */
+		partition@2280000 {
+			label = "linux";
+			reg = <0x2280000 0x2200000>;
 			read-only;
 		};
 
-		partition@6260000 {
+		partition@4480000 {
 			label = "image_oflt";
-			reg = <0x6260000 0xf00000>;
+			reg = <0x4480000 0xf00000>;
+			read-only;
 		};
 
-		partition@7160000 {
+		/* Stock UBI; holds the 5 GHz calibration (bin_ac/RT30xxEEPROM.bin). */
+		partition@5380000 {
 			label = "config";
-			reg = <0x7160000 0x800000>;
+			reg = <0x5380000 0x800000>;
+			read-only;
 		};
 
-		partition@7960000 {
+		partition@5b80000 {
 			label = "log";
-			reg = <0x7960000 0xc00000>;
+			reg = <0x5b80000 0xc00000>;
 		};
 
-		partition@8560000 {
+		partition@6780000 {
 			label = "extfs";
-			reg = <0x8560000 0x600000>;
+			reg = <0x6780000 0x600000>;
+			read-only;
 		};
 
-		partition@8b60000 {
+		partition@6d80000 {
 			label = "bosa";
-			reg = <0x8b60000 0x40000>;
+			reg = <0x6d80000 0x40000>;
+			read-only;
 		};
 
-		partition@8ba0000 {
+		partition@6dc0000 {
 			label = "flag";
-			reg = <0x8ba0000 0x40000>;
+			reg = <0x6dc0000 0x40000>;
 		};
 
-		partition@8be0000 {
+		partition@6e00000 {
 			label = "flagback";
-			reg = <0x8be0000 0x40000>;
+			reg = <0x6e00000 0x40000>;
 		};
 
-		ri: partition@8c20000 {
+		partition@6e40000 {
 			label = "ri";
-			reg = <0x8c20000 0x40000>;
+			reg = <0x6e40000 0x40000>;
 			read-only;
 
 			nvmem-layout {
@@ -291,8 +239,6 @@
 				#address-cells = <1>;
 				#size-cells = <1>;
 
-				/* MAC at offset 0x3e inside the ri partition
-				 * (verified against live dump). */
 				macaddr_ri: macaddr@3e {
 					compatible = "mac-base";
 					reg = <0x3e 0x6>;
@@ -301,15 +247,16 @@
 			};
 		};
 
-		partition@8c60000 {
+		partition@6e80000 {
 			label = "riback";
-			reg = <0x8c60000 0x40000>;
+			reg = <0x6e80000 0x40000>;
 			read-only;
 		};
 
-		partition@8ca0000 {
+		partition@6ec0000 {
 			label = "data";
-			reg = <0x8ca0000 0x6e00000>;
+			reg = <0x6ec0000 0x6e00000>;
+			read-only;
 		};
 	};
 };

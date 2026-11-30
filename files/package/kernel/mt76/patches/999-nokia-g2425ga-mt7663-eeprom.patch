@@ -1,0 +1,67 @@
+--- a/mt7615/eeprom.c
++++ b/mt7615/eeprom.c
+@@ -6,6 +6,7 @@
+  */
+ 
+ #include <linux/of.h>
++#include <linux/firmware.h>
+ #include "mt7615.h"
+ #include "eeprom.h"
+ 
+@@ -69,6 +70,42 @@
+ 	}
+ 
+ 	return 0;
++}
++
++/*
++ * Nokia G-2425G-A: the MT7663 calibration is not in flash as raw data but in
++ * a file on the stock config UBIFS. A first-boot script copies it to
++ * /lib/firmware; without it the 5 GHz radio runs at about 3 dBm.
++ */
++static int mt7663_nokia_eeprom_load(struct mt7615_dev *dev)
++{
++	const struct firmware *fw;
++	int ret;
++
++	if (!is_mt7663(&dev->mt76) ||
++	    !of_machine_is_compatible("nokia,g-2425g-a"))
++		return 0;
++
++	ret = firmware_request_nowarn(&fw, "mediatek/nokia-g2425ga-mt7663-eeprom.bin",
++				      dev->mt76.dev);
++	if (ret) {
++		dev_warn(dev->mt76.dev, "Nokia MT7663 EEPROM file unavailable: %d\n",
++			 ret);
++		return 0;
++	}
++
++	if (fw->size != MT7663_EEPROM_SIZE ||
++	    get_unaligned_le16(fw->data) != 0x7663) {
++		dev_err(dev->mt76.dev, "invalid Nokia MT7663 EEPROM file\n");
++		release_firmware(fw);
++		return 0;
++	}
++
++	memcpy(dev->mt76.eeprom.data, fw->data, fw->size);
++	release_firmware(fw);
++	dev_info(dev->mt76.dev, "loaded Nokia MT7663 factory EEPROM\n");
++
++	return 1;
+ }
+ 
+ static int mt7615_eeprom_load(struct mt7615_dev *dev, u32 addr)
+@@ -80,6 +117,13 @@
+ 	ret = mt76_eeprom_init(&dev->mt76, MT7615_EEPROM_FULL_SIZE);
+ 	if (ret < 0)
+ 		return ret;
++	/* EEPROM already supplied by DT or NVMEM */
++	if (ret > 0)
++		return 0;
++
++	ret = mt7663_nokia_eeprom_load(dev);
++	if (ret > 0)
++		return 0;
+ 
+ 	return mt7615_efuse_init(dev, addr);
+ }

@@ -2,14 +2,14 @@ name: Build OpenWrt image
 
 on:
   push:
-    branches: [main]
+    branches: [main, flash-ready]
   pull_request:
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - name: Checkout upstream OpenWrt
         uses: actions/checkout@v4
@@ -40,6 +40,8 @@ jobs:
              target/linux/econet/base-files/etc/board.d/
           cp -v port/files/target/linux/econet/base-files/lib/upgrade/platform.sh \
              target/linux/econet/base-files/lib/upgrade/
+          # 5 GHz calibration loader (reads the file the preinit hook copies)
+          cp -v port/files/package/kernel/mt76/patches/*.patch package/kernel/mt76/patches/
           # Enable persistent panic/oops logging (ramoops). Append to every
           # en7528 kernel config so it survives a kernel version bump.
           for c in target/linux/econet/en7528/config-*; do
@@ -49,7 +51,8 @@ jobs:
           done
           mkdir -p files
           cp -Rv port/files/root-overlay/. files/
-          chmod 755 files/etc/uci-defaults/99-wifi-recovery \
+          chmod 755 files/etc/uci-defaults/99-lan-ip \
+            files/etc/uci-defaults/99-wifi-recovery \
             files/etc/uci-defaults/99-bootlog-enable \
             files/etc/uci-defaults/99-root-password \
             files/etc/init.d/econet-bootlog \
@@ -66,7 +69,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-openwrt-ccache-
 
-      - name: Configure (minimal)
+      - name: Feeds (LuCI, SQM, DNS over HTTPS)
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure
         run: |
           cp port/config.seed .config
           cat port/files/target/linux/econet/config-minimal >> .config
@@ -140,6 +148,14 @@ jobs:
           need_pkg CONFIG_PACKAGE_kmod-mt7663-firmware-ap
           need_pkg CONFIG_PACKAGE_nand-utils
           need_pkg CONFIG_PACKAGE_mtd
+          need_pkg CONFIG_PACKAGE_ubi-utils
+
+          # Router features asked for.
+          need_pkg CONFIG_PACKAGE_luci
+          need_pkg CONFIG_PACKAGE_uhttpd
+          need_pkg CONFIG_PACKAGE_sqm-scripts
+          need_pkg CONFIG_PACKAGE_kmod-sched-cake
+          need_pkg CONFIG_PACKAGE_https-dns-proxy
 
           exit $fail
 
@@ -154,6 +170,11 @@ jobs:
       - name: Save ccache stats
         if: always()
         run: ccache -s 2>/dev/null || true
+
+      - name: Verify Nokia image layout
+        run: |
+          python3 port/scripts/verify-image.py --expect "linux_kernel,ubi,Nokia G-2425G-A" \
+            bin/targets/econet/en7528/*nokia_g-2425g-a-squashfs-tclinux.trx
 
       - name: Show target images
         if: always()
