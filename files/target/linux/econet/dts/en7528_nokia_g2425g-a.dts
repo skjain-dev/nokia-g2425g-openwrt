@@ -49,6 +49,8 @@
 
 	chosen {
 		stdout-path = "serial0:115200n8";
+		/* Cold-boot test: stock only ever runs core 0 (2 VPEs); keep core 1 off. */
+		bootargs = "maxcpus=2";
 		/* Matches the stock kernel's reserved high memory region. */
 		linux,usable-memory-range = <0x00020000 0x0efe0000>;
 	};

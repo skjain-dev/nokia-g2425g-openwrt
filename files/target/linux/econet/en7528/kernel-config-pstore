@@ -10,3 +10,7 @@
 CONFIG_PSTORE=y
 CONFIG_PSTORE_RAM=y
 CONFIG_PSTORE_CONSOLE=y
+
+# Diagnostic: /dev/mem so the SoC SRAM/RBUS (0x1fa40000, 0x1fb00000) can be
+# compared with stock. Drop again once cold boot is fixed.
+CONFIG_DEVMEM=y

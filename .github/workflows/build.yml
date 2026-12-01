@@ -128,10 +128,12 @@ jobs:
           need_kernel CONFIG_PSTORE
           need_kernel CONFIG_PSTORE_RAM
           need_kernel CONFIG_PSTORE_CONSOLE
+          need_kernel CONFIG_DEVMEM
 
           # Networking core: netifd needs +libubus +ubus +ubusd +libuci and
           # dnsmasq needs +libubus/@IPV6, so pruning any of them silently
           # removes the whole network stack from the image.
+          need_pkg CONFIG_BUSYBOX_CONFIG_DEVMEM
           need_pkg CONFIG_PACKAGE_netifd
           need_pkg CONFIG_PACKAGE_dnsmasq
           need_pkg CONFIG_PACKAGE_firewall4
