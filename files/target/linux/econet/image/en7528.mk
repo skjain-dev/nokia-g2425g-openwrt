@@ -36,9 +36,11 @@ define Device/nokia_g-2425g-a
   DEVICE_MODEL := G-2425G-A
   DEVICE_DTS := en7528_nokia_g2425g-a
   FACTORY_SIZE := 34m
-  TRX_LOADADDR := 0x80002000
-  KERNEL := kernel-bin | append-dtb | tclinux-free-bootbase-jump | \
-    lzma-no-dict -lc3 -lp0 -pb2 | kernel-trx
+  # Use the plain tclinux-ubi kernel recipe (inherited), exactly like the
+  # in-tree Dasan H660GM-A which cold-boots. The fork's TRX_LOADADDR=0x80002000
+  # + tclinux-free-bootbase-jump assumed CFE decompresses to 0x80002000, but
+  # the bootloader disassembly shows it decompresses to 0x80020000, so the
+  # j 0x80020000 stub lands on itself -> the deterministic cold-boot crash.
   DEVICE_PACKAGES := kmod-usb3 kmod-mt7603 kmod-mt7615e \
     kmod-mt7663-firmware-ap nand-utils mtd ubi-utils kmod-usb-storage \
     kmod-fs-vfat kmod-fs-ext4 block-mount iw
