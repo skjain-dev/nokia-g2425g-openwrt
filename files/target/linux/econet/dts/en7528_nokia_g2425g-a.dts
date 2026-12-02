@@ -32,28 +32,17 @@
 		reg = <0x00000000 0x10000000>;
 	};
 
-	/* Persistent panic/oops log across the CONFIG_PANIC_TIMEOUT reboot. */
-	reserved-memory {
-		#address-cells = <1>;
-		#size-cells = <1>;
-		ranges;
-
-		ramoops@8000000 {
-			compatible = "ramoops";
-			reg = <0x08000000 0x00100000>;
-			record-size = <0x00020000>;
-			console-size = <0x00040000>;
-			pmsg-size = <0x00020000>;
-		};
-	};
-
 	chosen {
 		stdout-path = "serial0:115200n8";
 		/* Limit to core 0 (2 VPEs): stock never starts core 1; its CM/CPC
 		   bring-up is what hangs/crashes cold boots. */
 		bootargs = "maxcpus=2";
-		/* Matches the stock kernel's reserved high memory region. */
-		linux,usable-memory-range = <0x00020000 0x0efe0000>;
+		/* Full DRAM like the in-tree Dasan H660GM-A (same EN7528 SoC):
+		   reserve only the low 128 KiB. The earlier top-16 MiB reservation
+		   and the ramoops region were fork-specific and coincided with the
+		   cold-boot bootloader-handoff crash; align with the board that
+		   cold-boots. */
+		linux,usable-memory-range = <0x00020000 0x0ffe0000>;
 	};
 
 	/* Only GPIO0-15 can interrupt; these are polled. Mapped by pressing
