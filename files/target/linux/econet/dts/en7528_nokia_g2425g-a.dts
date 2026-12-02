@@ -49,6 +49,9 @@
 
 	chosen {
 		stdout-path = "serial0:115200n8";
+		/* Limit to core 0 (2 VPEs): stock never starts core 1; its CM/CPC
+		   bring-up is what hangs/crashes cold boots. */
+		bootargs = "maxcpus=2";
 		/* Matches the stock kernel's reserved high memory region. */
 		linux,usable-memory-range = <0x00020000 0x0efe0000>;
 	};
