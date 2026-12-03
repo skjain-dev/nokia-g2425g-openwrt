@@ -2,7 +2,7 @@ name: Build OpenWrt image
 
 on:
   push:
-    branches: [main, flash-ready]
+    branches: [main, flash-ready, main-router]
   pull_request:
   workflow_dispatch:
 
@@ -51,10 +51,7 @@ jobs:
           done
           mkdir -p files
           cp -Rv port/files/root-overlay/. files/
-          chmod 755 files/etc/uci-defaults/99-wifi-recovery \
-            files/etc/uci-defaults/99-bootlog-enable \
-            files/etc/uci-defaults/99-root-password \
-            files/etc/init.d/econet-bootlog \
+          chmod 755 files/etc/uci-defaults/99-root-password \
             files/usr/sbin/bootflag-commit
 
       - name: Restore ccache + downloads cache
